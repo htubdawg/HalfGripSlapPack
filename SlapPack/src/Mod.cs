@@ -15,6 +15,7 @@ namespace HalfGripSlapPack
             ctx.PatchAll();
             host = new GameObject("SlapPack.Mirrors");
             Object.DontDestroyOnLoad(host);
+            host.AddComponent<ConfigWatcher>().Initialize(ctx.Config, ctx.Log);
             host.AddComponent<MirrorInstaller>().Initialize(ctx);
             host.AddComponent<WindowDiagnostics>().Initialize(ctx);
             var windows = host.AddComponent<WindowInstaller>();
@@ -43,7 +44,7 @@ namespace HalfGripSlapPack
 
     internal sealed class MirrorSettings
     {
-        internal readonly ConfigEntry<float> Sensitivity, YawLimit, PitchLimit, Yaw, Pitch, MirrorFOV;
+        internal readonly ConfigEntry<float> Sensitivity, YawLimit, PitchLimit, Yaw, Pitch, MirrorFOV, CameraHeight;
         internal readonly ConfigEntry<bool> IncludeCarInterior;
         private readonly ConfigFile config;
 
@@ -53,6 +54,9 @@ namespace HalfGripSlapPack
             MirrorFOV = config.Bind("Mirror", "MirrorFOV", 16f,
                 new ConfigDescription("Rear-view camera vertical field of view in degrees. Lower values zoom in; the original is about 28 degrees.",
                     new AcceptableValueRange<float>(10f, 60f)));
+            CameraHeight = config.Bind("Mirror", "CameraHeight", 0f,
+                new ConfigDescription("Raises (positive) or lowers (negative) the rear-view camera, not the mirror itself, in car units; 0 keeps the original height. Applies live when the file is saved.",
+                    new AcceptableValueRange<float>(-1f, 1f)));
             IncludeCarInterior = config.Bind("Mirror", "IncludeCarInterior", true,
                 "Include the layers used by the car's 3D cabin models in the rear-view camera. False restores the camera's original layer inclusion.");
             Sensitivity = config.Bind("Mirror", "Sensitivity", 8f,

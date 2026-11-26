@@ -1,6 +1,6 @@
 # Slap Pack for Half Grip
 
-**Version 0.8.18** · for Half Grip Demo 0.419 · needs [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools) **1.0.6 or newer**
+**Version 0.8.19** · for Half Grip Demo 0.419 · needs [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools) **1.0.6 or newer**
 
 More things to grab in your car: adjust the rear-view mirror, wind the windows down, use the turn signals, and clear rain and slush
 with working windshield wipers. Rain builds up on the windshield and distorts the view until you wipe it away. Side and rear windows get lighter, self-clearing weather.
@@ -31,7 +31,7 @@ click, and cancel after you complete the indicated turn. The wipers finish their
 
 ### Rain and snow
 
-Version **0.8.18** makes each wiper an arm plus an angled blade joined near its middle, like a real wiper, instead of one straight stick from the pivot. Version **0.8.17** restores the right-click drag on the wiper stalk for mouse users (0.8.16 had limited it to controllers). Version **0.8.16** sets the wiper speed with the **mouse wheel** while the hand hovers the right-hand stalk (the right-click drag still works, including on a controller), and lays the blades out in a **tandem pattern** whose sweeps overlap in the middle of the glass. Version **0.8.15** makes the turn-signal stalk and dash indicators respond to cockpit light like the washer stalk (they faced away from it and stayed black under a dark map's cabin lamp), and the flashing arrow now glows by itself. Version **0.8.14** added the mod manager icon. Version **0.8.13** is for game 0.419. Slap Pack now also works in the **tutorial**, where 0.8.11–0.8.12 stayed off. Version **0.8.12** added depth occlusion for the **held 3D gun**, whose model can extend past the windshield. Its mesh silhouette blocks glass tint/slush and refraction without moving the gun or its firing point. This also applies with refraction disabled. The stock-chassis restriction remains. Confirm the mod manager or startup log shows **Slap Pack 0.8.18** when testing.
+Version **0.8.19** adds `Mirror.CameraHeight`, which raises or lowers the rear-view camera (not the mirror), and Slap Pack now re-reads its settings file while the game runs. Version **0.8.18** makes each wiper an arm plus an angled blade joined near its middle, like a real wiper, instead of one straight stick from the pivot. Version **0.8.17** restores the right-click drag on the wiper stalk for mouse users (0.8.16 had limited it to controllers). Version **0.8.16** sets the wiper speed with the **mouse wheel** while the hand hovers the right-hand stalk (the right-click drag still works, including on a controller), and lays the blades out in a **tandem pattern** whose sweeps overlap in the middle of the glass. Version **0.8.15** makes the turn-signal stalk and dash indicators respond to cockpit light like the washer stalk (they faced away from it and stayed black under a dark map's cabin lamp), and the flashing arrow now glows by itself. Version **0.8.14** added the mod manager icon. Version **0.8.13** is for game 0.419. Slap Pack now also works in the **tutorial**, where 0.8.11–0.8.12 stayed off. Version **0.8.12** added depth occlusion for the **held 3D gun**, whose model can extend past the windshield. Its mesh silhouette blocks glass tint/slush and refraction without moving the gun or its firing point. This also applies with refraction disabled. The stock-chassis restriction remains. Confirm the mod manager or startup log shows **Slap Pack 0.8.19** when testing.
 
 On the windshield, rain leaves droplets and running water; snow builds a wipeable slush layer. Impacts, airflow and car speed affect the buildup and runoff.
 The blades clear their swept area, leaving water around the edges. Water bends the view through the glass using the current frame,
@@ -93,13 +93,16 @@ The `SlapPack` folder contains only `icon.png`, `mod.json` and `src`. Developmen
 
 ## Settings
 
-Settings are written to `BepInEx\config\halfgrip.slappack.cfg` after the first launch. Close the game before editing it in Notepad,
-then restart. Each setting has a comment in the file. Existing saved settings are kept when updating, so a changed default (such as
+Settings are written to `BepInEx\config\halfgrip.slappack.cfg` after the first launch. Each setting has a comment in the file.
+Slap Pack re-reads the file about twice a second after you save it, so mirror settings such as `CameraHeight` and `MirrorFOV` can be
+tuned while the game runs. Settings that are only read when a feature attaches (such as the `Enabled` switches and stalk sizes) still
+need a restart or a new race. Existing saved settings are kept when updating, so a changed default (such as
 `MirrorFOV = 16` or the wiper `StalkUpAngle = 24`) only applies to an existing file if you set it yourself.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `Mirror.MirrorFOV` | `16` | Rear-view field of view in degrees (10–60). Lower values zoom in |
+| `Mirror.CameraHeight` | `0` | Raises (positive) or lowers (negative) the rear-view camera, not the mirror itself (−1 to 1). Applies live |
 | `Mirror.IncludeCarInterior` | `true` | Includes the car's 3D cabin in the mirror view |
 | `Mirror.Sensitivity` | `8` | How quickly the mirror moves while dragging |
 | `Mirror.HorizontalLimit` / `VerticalLimit` | `30` / `20` | Maximum mirror adjustment in degrees |

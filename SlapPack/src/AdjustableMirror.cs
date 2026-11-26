@@ -14,6 +14,8 @@ namespace HalfGripSlapPack
 		private float originalFOV;
 		private Quaternion originalRotation;
 		private Quaternion neutralRotation;
+		private Vector3 cameraBase;
+		private Vector3 cameraWritten;
 		private Transform visualMirror;
 		private Vector3 originalMirrorPosition;
 		private Quaternion originalMirrorRotation;
@@ -79,6 +81,8 @@ namespace HalfGripSlapPack
 			if (interiorLayers == 0)
 				log.LogWarning("No 3D cabin model layers found; IncludeCarInterior cannot add them to the mirror camera.");
 			originalRotation = camera.transform.localRotation;
+			cameraBase = camera.transform.localPosition;
+			cameraWritten = cameraBase;
 			neutralRotation = originalRotation;
 			visualMirror = housing;
 			originalMirrorPosition = housing.localPosition;
@@ -166,6 +170,7 @@ namespace HalfGripSlapPack
 			{
 				if (!AutoAiming) rearCamera.transform.localRotation = neutralRotation * Quaternion.Euler(-adjustment.Pitch, adjustment.Yaw, 0);
 				rearCamera.fieldOfView = settings.MirrorFOV.Value;
+				ApplyCameraHeight();
 				rearCamera.cullingMask = interiorMask.Apply(rearCamera.cullingMask, settings.IncludeCarInterior.Value);
 			}
 			if (visualMirror)
@@ -178,6 +183,18 @@ namespace HalfGripSlapPack
 				visualMirror.localPosition = originalMirrorPosition + originalMirrorRotation * scaledMount - rotation * scaledMount;
 				if (IsGrabbed) UpdateGrip();
 			}
+		}
+
+		/// <summary>Offsets the rear-view camera along its parent's up axis, re-reading the setting each frame for live tuning.</summary>
+		private void ApplyCameraHeight()
+		{
+			Transform t = rearCamera.transform;
+			// If something else moved the camera since our last write, keep its new pose as the base.
+			if (t.localPosition != cameraWritten) cameraBase = t.localPosition;
+			float height = settings.CameraHeight.Value;
+			if (float.IsNaN(height) || float.IsInfinity(height)) height = 0f;
+			cameraWritten = cameraBase + Vector3.up * height;
+			t.localPosition = cameraWritten;
 		}
 
 		private void UpdateGrip()
@@ -213,6 +230,7 @@ namespace HalfGripSlapPack
 			{
 				if (!AutoAiming) rearCamera.transform.localRotation = originalRotation;
 				rearCamera.fieldOfView = originalFOV;
+				if (rearCamera.transform.localPosition == cameraWritten) rearCamera.transform.localPosition = cameraBase;
 				rearCamera.cullingMask = interiorMask.Apply(rearCamera.cullingMask, false);
 			}
 			if (visualMirror)

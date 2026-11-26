@@ -1,3 +1,17 @@
+# Mirror camera height and live settings — 0.8.19
+
+Requested: a setting for the height of the rear-view **camera** (not the mirror housing), tunable in real time from the cfg.
+
+`Mirror.CameraHeight` (default 0, range −1…1) offsets `RearViewCamera` along its parent's up axis, in the car body's local units (the stock camera sits at y = 2.12 under the 1.5×-scaled `CarModel`, so 0.1 ≈ 0.15 world units). It is applied in `AdjustableMirror.ApplyView` every `LateUpdate`, so a new value shows on the next frame. The mirror sprite, its hitbox, the aim (yaw/pitch, Smart Mirror) and the FOV are unchanged. The offset is written over a remembered base position; if anything else moves the camera, its new position becomes the base, so the offset never accumulates. Unload restores the base position unless something else has moved the camera since.
+
+Live editing: new `ConfigWatcher` (on the mod host) checks the cfg's write time every 0.5 s (unscaled) and calls `ConfigFile.Reload()` when it changes, with `SaveOnConfigSet` off during the reload so the file is not written back while an editor holds it. A failed reload (file mid-save, parse error) warns once and is retried on the next poll. Reloads are logged only with `VerboseLogging`. All settings are reloaded, but only those read every frame take effect immediately (mirror FOV/interior/sensitivity/limits/camera height and others read live); settings read when a feature attaches still need a new race or restart. The mirror's own save on release writes current in-memory values, so an edit saved less than 0.5 s before releasing the mirror can be overwritten. The same file-time + `Reload()` approach is used by MiniMap and Stereo; HalfGripTools 2.0 has no `Reload()` yet (see HalfGripRefs `docs/HalfGripTools-2.0-port.md`), so the 2.0 port would lose live reload until it is added.
+
+Validation: compile check against HalfGripRefs 0.419 with HalfGripTools 1.0.6 built from source passes with zero warnings/errors. All 177 existing tests pass (no new Unity-free logic to test). These do not validate Unity rendering or live file reloading.
+
+Runtime checks: with the game running, change `CameraHeight` (e.g. 0.2, then −0.2) and save; the mirror view should move up/down within about half a second while the mirror itself stays put. Confirm aiming, right-click reset, Smart Mirror auto-aim and `MirrorFOV` changes still work, that 0 matches the original view, and that the view is correct after a scene change and after unloading the mod. Confirm the log/manager shows Slap Pack 0.8.19.
+
+---
+
 # Articulated wipers — 0.8.18
 
 Reported: the blades still came straight out of the pivot as single sticks. Each wiper is now an arm plus a blade. The straight arm runs from the pivot to a joint at 0.58 × the wiper scale. The blade is attached at that joint, extending 0.42 outward and 0.36 inward, and sits 11° back from the arm toward the parked side, as in the supplied reference (mirrored, because these blades park toward the passenger side). The rubber, support and hinge are drawn in the blade's own frame (`WiperGeometry.BladePoint`). The arm, its edge and the hub follow the arm as before. The frame fit now checks the joint and both blade ends through the whole sweep. The arm parks at 8° and travels 88°, so the blade's outer end parks at about 3.5° and its inner end leads the arm by about 17°.
