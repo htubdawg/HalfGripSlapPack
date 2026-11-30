@@ -1,3 +1,13 @@
+# Geometry report removed — 0.8.19
+
+The development-only cabin geometry report (`WindowDiagnostics`, setting `[Windows] WriteGeometryReport`) is removed. When enabled it wrote the car's hierarchy, meshes and texture previews to `BepInEx/SlapPack/WindowDiagnostics/` on every player-car spawn, so a forgotten setting filled the folder with game-asset dumps and made asset extraction trivial. Release builds always defaulted to `false`; only the 0.2.0/0.2.1 test builds defaulted to `true`, and BepInEx keeps an existing value, so those testers could still have it on. The stale `WriteGeometryReport` line left in an existing `halfgrip.slappack.cfg` is now ignored. Existing report folders are not deleted; remove `BepInEx\SlapPack\WindowDiagnostics` by hand. `MeshSnapshot` stays, because the window, weather and wiper code still use it. Window, weather and wiper behavior is unchanged.
+
+Validation: compile check against HalfGripRefs 0.419 (`tools/check-mod.sh`, HalfGripTools built from source) passes with zero warnings/errors. All 177 tests pass. These do not validate Unity/GPU rendering.
+
+Runtime checks: start a race with an old config that still has `WriteGeometryReport = true` and confirm no new `WindowDiagnostics` folder appears and the log shows Slap Pack 0.8.19.
+
+---
+
 # Articulated wipers — 0.8.18
 
 Reported: the blades still came straight out of the pivot as single sticks. Each wiper is now an arm plus a blade. The straight arm runs from the pivot to a joint at 0.58 × the wiper scale. The blade is attached at that joint, extending 0.42 outward and 0.36 inward, and sits 11° back from the arm toward the parked side, as in the supplied reference (mirrored, because these blades park toward the passenger side). The rubber, support and hinge are drawn in the blade's own frame (`WiperGeometry.BladePoint`). The arm, its edge and the hub follow the arm as before. The frame fit now checks the joint and both blade ends through the whole sweep. The arm parks at 8° and travels 88°, so the blade's outer end parks at about 3.5° and its inner end leads the arm by about 17°.

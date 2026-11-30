@@ -16,7 +16,7 @@ dotnet run --project tests/MirrorAdjustment.Tests.csproj -c Release
 ```
 
 HalfGripTools compiles `SlapPack/src` at game startup. The repository-root SlapPack.csproj is a development compile check and explicitly includes only SlapPack/src/**/*.cs. Its bin/obj output stays at the repository root; no development project or build output belongs inside the installable SlapPack folder.
-Keep private game DLLs, assets and diagnostic texture reports outside the repository and distribution.
+Keep private game DLLs and assets outside the repository and distribution.
 
 The compile check uses HalfGripRefs 0.419 / Unity 6000.3.22f1 and HalfGripTools 1.0.6. All 171 model/control tests pass (0.8.13). They cover mirror
 adjustment and camera masks, window travel/clipping, signal state/audio/layout, wiper controls/geometry, field accumulation/wiping/runoff,
@@ -67,13 +67,6 @@ layout. Weather-provider changes should show `Open World WeatherView v1` in an a
 `RefractionDebugTint = true` draws a solid magenta wet mask using a white source texture, independent of scene alpha, to test visible
 mesh/material output. Return it and verbose logging to false for normal play. Compare frame times with refraction off/on at 320 and 640,
 in vanilla and Open World, rather than relying only on average FPS. Also check Helicopter integration; no unknown camera is created.
-
-## Window geometry diagnostics
-
-Set `WriteGeometryReport = true` under `[Windows]`, start a race, and find `Window-crank geometry report written to` in the log.
-Reports are stored under `BepInEx/SlapPack/WindowDiagnostics/<scene>-<timestamp>/` and include hierarchy, geometry and texture previews.
-The diagnostic runs once per spawned player car and can pause the game briefly. Turn it off afterward. Reports contain private game
-reference assets and must stay outside the repository and distribution. Shared meshes/materials and their read/write flags are not modified.
 
 ## Release 0.8.3
 
