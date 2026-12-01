@@ -24,7 +24,7 @@ namespace HalfGripSlapPack
 		private Mesh mesh;
 		private Material material;
 		private int depthPass = -1;
-		private readonly List<int> triangles = new List<int>();
+		private readonly List<int> triangles = new List<int>(), uploaded = new List<int>();
 		private uint revision = uint.MaxValue;
 		private int packed;
 		private Pass pass;
@@ -67,7 +67,17 @@ namespace HalfGripSlapPack
 			if (revision == field.Revision) return;
 			revision = field.Revision;
 			packed = field.PackedTriangles(triangles);
+			// Most field steps leave the packed set alone (only wiping and new cover change it): skip the index upload then.
+			if (Same(triangles, uploaded)) return;
 			mesh.SetTriangles(triangles, 0, false);
+			uploaded.Clear(); uploaded.AddRange(triangles);
+		}
+
+		private static bool Same(List<int> a, List<int> b)
+		{
+			if (a.Count != b.Count) return false;
+			for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+			return true;
 		}
 
 		/// <summary>Queues the mask only for the player's cockpit world camera while some snow is packed.</summary>

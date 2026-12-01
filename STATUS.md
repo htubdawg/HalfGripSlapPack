@@ -1,3 +1,19 @@
+# Frame-locked glass weather and distance-sorted overlay — 0.8.22
+
+Player report on 0.8.21 (Procedural Mountain, vanilla snowy-night profile): solid snow now blocks the arches and exhaust, and the depth mask works (verbose log: ~4,000–4,500 packed pixels, one depth submission per frame). But car exhaust still drew over the light dusting, and the windshield snow felt as if it ran at an incompatible frame rate.
+
+**Cadence.** `WindshieldWeatherClock` stepped the field whenever 1/20 s had built up. At 144 FPS that falls on every 7th or 8th frame in an irregular pattern, and the cleared area trailed the blade by up to 50 ms. The clock now steps on every Nth rendered frame. N is the whole number of frames nearest to 1/40 s, computed from a smoothed frame time with ±0.75 hysteresis so it never alternates between two values: every frame at 30–60 FPS, 2 at 75, 3 at 120, 4 at 144–165, 6 at 240. A frame with no recorded time (paused, or a second call in the same frame) never steps. The hitch cap (0.25 s, no catch-up), washer fraction and directed wipe path are unchanged. `WindowWeatherInstaller` (side/rear glass) now uses the same clock instead of its own 0.05 s timer.
+
+**Cost.** With up to twice as many updates, each one is cheaper. Wiping and plowing only visit pixels within either blade's reach (precomputed lists) instead of the whole field in every pass: 0.37 → 0.22 ms per update in the CPU bench, with identical results. The depth mask's index upload is skipped when the packed set has not changed. One update (deposit 0.21, wipe 0.22, mask 0.09 ms on the bench, which is faster than Unity's Mono) now costs about the same CPU per second as before, spread evenly over frames.
+
+**Exhaust over the dusting.** The overlay material (`WindowMaterials.Precipitation`, windshield and side/rear) moves from queue 2999 to 3000. URP sorts that queue back to front by distance, so transparent surfaces beyond the glass (exhaust, `IceTile` arches, tree sprites, rain) draw first and are covered by thin snow and water, while nearer cockpit surfaces (hands, gun sprites, stalks, indicators) draw after it. 2999 had drawn it before every transparent surface; 0.8.10's original 3001 drew it after all of them, over the hands. The packed-snow depth mask is unchanged. Distance sorting uses each renderer's bounds centre, so a transparent object with a custom sorting layer/order or a centre nearer than the glass's centre can still draw over the dusting.
+
+Validation: compile check against HalfGripRefs 0.419 passes with zero warnings/errors. All 181 tests pass. The clock test now checks seven frame rates (30–240 FPS, with ±8 % frame-time wobble) for a single constant frame stride and 28–62 updates per second, and that a frame with no time does not step. The plow, melt, mask and other field tests are unchanged and pass with the reachability lists. These checks do not validate GPU ordering or frame pacing in the game.
+
+Runtime checks: on Procedural Mountain in snow, smoke from cars ahead should look covered by thin snow, not drawn over it. Hands, the hanging gun, stalks and dash arrows must still draw over the snow, including when the hand is raised in front of the windshield. Snow and the wiped area should move smoothly with the blade at your frame rate. Compare smoothness with `Wipers.WeatherEffects` off and on. Confirm the log shows Slap Pack 0.8.22.
+
+---
+
 # Snow show-through on transparent scenery — 0.8.21
 
 Reported on 0.8.20 (Procedural Mountain, snow): the ice arches showed through the windshield snow completely, and trees had a jagged, very visible outline.

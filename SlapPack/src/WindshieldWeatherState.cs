@@ -29,6 +29,9 @@ namespace HalfGripSlapPack
 		/// <summary>Radial band of each blade that a pixel belongs to, or -1 outside the blade's reach.</summary>
 		private readonly int[][] bands = { new int[Width * Height], new int[Width * Height] };
 		private readonly bool[] swept = new bool[Width * Height];
+		/// <summary>Glass pixels within reach of either blade, and of each blade: the only ones a wipe can touch.</summary>
+		private readonly int[] reachable;
+		private readonly int[][] reach = new int[2][];
 		private readonly float[][] carriedSnow = { new float[Bands], new float[Bands] }, carriedSlush = { new float[Bands], new float[Bands] };
 		private readonly float[][] spilledSnow = { new float[Bands], new float[Bands] }, spilledSlush = { new float[Bands], new float[Bands] };
 		private readonly int[][] ahead = { new int[Bands], new int[Bands] };
@@ -73,6 +76,8 @@ namespace HalfGripSlapPack
 						bands[i][k] = reached ? Math.Min(Bands - 1, Math.Max(0, (int)((radius - inner) / Math.Max(0.0001, outer - inner) * Bands))) : -1;
 					}
 				}
+			reachable = Enumerable.Range(0, Width * Height).Where(k => Inside[k] && (bands[0][k] >= 0 || bands[1][k] >= 0)).ToArray();
+			for (int i = 0; i < 2; i++) { int blade = i; reach[i] = reachable.Where(k => bands[blade][k] >= 0).ToArray(); }
 		}
 
 		internal PanePoint Point(int x, int y) => new PanePoint(MinX + (x + 0.5f) / Width * SpanX, MinY + (y + 0.5f) / Height * SpanY);
@@ -212,10 +217,9 @@ namespace HalfGripSlapPack
 				Array.Clear(carriedSnow[i], 0, Bands); Array.Clear(carriedSlush[i], 0, Bands);
 				Array.Clear(spilledSnow[i], 0, Bands); Array.Clear(spilledSlush[i], 0, Bands);
 			}
-			for (int k = 0; k < Water.Length; k++)
+			foreach (int k in reachable) swept[k] = false;
+			foreach (int k in reachable)
 			{
-				swept[k] = false;
-				if (!Inside[k]) continue;
 				for (int i = 0; i < 2; i++)
 					if (angles[i][k] >= lo - margins[i][k] && angles[i][k] <= hi + margins[i][k])
 					{
@@ -234,17 +238,16 @@ namespace HalfGripSlapPack
 		/// <summary>Spreads each radial band's load evenly over the unswept pixels of one strip ahead of the blade.</summary>
 		private void Plow(float lo, float hi, bool rising, int strip, float[][] snow, float[][] slush, float[][] spillSnow, float[][] spillSlush)
 		{
-			for (int i = 0; i < 2; i++) Array.Clear(ahead[i], 0, Bands);
-			for (int k = 0; k < Water.Length; k++)
-				if (Inside[k] && !swept[k])
-					for (int i = 0; i < 2; i++)
-						if (Ahead(i, k, lo, hi, rising, strip)) ahead[i][bands[i][k]]++;
-			for (int k = 0; k < Water.Length; k++)
+			for (int i = 0; i < 2; i++)
 			{
-				if (!Inside[k] || swept[k]) continue;
-				for (int i = 0; i < 2; i++)
+				Array.Clear(ahead[i], 0, Bands);
+				foreach (int k in reach[i])
+					if (!swept[k] && Ahead(i, k, lo, hi, rising, strip)) ahead[i][bands[i][k]]++;
+			}
+			for (int i = 0; i < 2; i++)
+				foreach (int k in reach[i])
 				{
-					if (!Ahead(i, k, lo, hi, rising, strip)) continue;
+					if (swept[k] || !Ahead(i, k, lo, hi, rising, strip)) continue;
 					int band = bands[i][k]; float share = 1f / ahead[i][band];
 					float addSnow = snow[i][band] * share, addSlush = slush[i][band] * share;
 					float roomSnow = 1 - Snow[k], roomSlush = 1 - Slush[k];
@@ -252,7 +255,6 @@ namespace HalfGripSlapPack
 					if (spillSnow == null) continue;
 					spillSnow[i][band] += Math.Max(0, addSnow - roomSnow); spillSlush[i][band] += Math.Max(0, addSlush - roomSlush);
 				}
-			}
 		}
 
 		/// <summary>

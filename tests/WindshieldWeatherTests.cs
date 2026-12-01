@@ -245,18 +245,28 @@ internal static class WindshieldWeatherTests
 				Assert(field.Inside[i] || field.Water[i] + field.Snow[i] + field.Slush[i] + field.Relief[i] == 0, "Precipitation outside glass.");
 			}
 		});
-		check("Weather field updates are bounded independently of rendering frame rate", () =>
+		check("Weather field updates land on a fixed whole number of frames at about 40 per second", () =>
 		{
-			foreach (int fps in new[] { 30, 60, 144, 240 })
+			foreach (int fps in new[] { 30, 60, 75, 120, 144, 165, 240 })
 			{
-				var clock = new WindshieldWeatherClock(); int ticks = 0;
+				var clock = new WindshieldWeatherClock(); int ticks = 0, last = -1;
+				var gaps = new System.Collections.Generic.HashSet<int>();
 				for (int i = 0; i < fps * 10; i++)
 				{
-					clock.Record(1f / fps, 0, 0, false);
-					if (clock.TryStep(out _, out _, out _, out _)) ticks++;
+					// Real frame times wobble a little; the stride must not.
+					clock.Record(1f / fps * (1 + 0.08f * (float)Math.Sin(i * 1.7)), 0, 0, false);
+					if (!clock.TryStep(out _, out _, out _, out _)) continue;
+					ticks++;
+					if (i > fps && last >= 0) gaps.Add(i - last);
+					last = i;
 				}
-				Assert(ticks >= 199 && ticks <= 200, "Weather ran at render rate: " + fps + "fps -> " + ticks + " ticks.");
+				float rate = ticks / 10f;
+				Console.WriteLine("Field updates at " + fps + " FPS: every " + string.Join("/", gaps) + " frame(s), " + rate + " per second");
+				Assert(gaps.Count == 1, "Uneven frame cadence at " + fps + " FPS: " + string.Join(",", gaps));
+				Assert(rate >= 28 && rate <= 62, "Field rate out of range at " + fps + " FPS: " + rate);
 			}
+			var paused = new WindshieldWeatherClock();
+			Assert(!paused.TryStep(out _, out _, out _, out _), "A frame with no time stepped the field.");
 		});
 		check("Batched clearing retains reversals, consumes each path once and preserves washer duration", () =>
 		{

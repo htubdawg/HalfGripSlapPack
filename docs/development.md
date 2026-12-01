@@ -18,7 +18,7 @@ dotnet run --project tests/MirrorAdjustment.Tests.csproj -c Release
 HalfGripTools compiles `SlapPack/src` at game startup. The repository-root SlapPack.csproj is a development compile check and explicitly includes only SlapPack/src/**/*.cs. Its bin/obj output stays at the repository root; no development project or build output belongs inside the installable SlapPack folder.
 Keep private game DLLs and assets outside the repository and distribution.
 
-The compile check uses HalfGripRefs 0.419 / Unity 6000.3.22f1 and HalfGripTools 1.0.6. All 180 model/control tests pass (0.8.20). They cover mirror
+The compile check uses HalfGripRefs 0.419 / Unity 6000.3.22f1 and HalfGripTools 1.0.6. All 181 model/control tests pass (0.8.22). They cover mirror
 adjustment and camera masks, window travel/clipping, signal state/audio/layout, wiper controls/geometry, field accumulation/wiping/runoff,
 refraction math, visible-area gating, cached field neighbors and optional weather binding. The [API integration harness](public-weather-api.md)
 links the actual upstream WeatherView.cs and checks the public contract, including allocation-free delegate polling.
@@ -41,7 +41,7 @@ a dependent water-mesh draw before transparent rain/cockpit/UI rendering. Resour
 is no second camera, render request, capture timer, previous-frame scene image, renderer-feature mutation or CPU image readback.
 The supplied URP assembly executes RenderGraph; compatibility `Execute` stubs are insufficient.
 
-The 160×80 water/slush simulation runs at up to 20 Hz. Persistent relief is independent of the water cap, advects with water, relaxes
+The 160×80 water/slush simulation runs every whole number of frames nearest 1/40 s (0.8.22; previously a 20 Hz timer). Persistent relief is independent of the water cap, advects with water, relaxes
 gradually and is cleared by the blades. Gradients of water, relief and impacts drive field-resolution mesh offsets. Meaningful offsets
 are quantized in copy texels for point filtering; tiny noise stays zero. Camera projection updates each rendered frame. Work is gated by
 visible wet samples. Refraction retains at least half of the ordinary water tint, plus full snow opacity. Missing/unsupported rendering
@@ -59,7 +59,7 @@ appearance before the optimization; native split-stream rendering and actual fra
 
 ## Refraction diagnostics
 
-In 0.8.10, windshield and side/rear precipitation tint/slush materials use transparent queue 2999 instead of 3001. They draw before ordinary transparent gun/hand surfaces (3000), which may not write depth. Stock depth testing and alpha blending are retained. The refraction pass still precedes transparents. Verify overlap in-game with both refraction modes; the CPU model suite cannot validate GPU ordering, and gun geometry extending beyond the glass needs a separate runtime diagnosis.
+In 0.8.22 the precipitation materials use queue 3000 and are distance-sorted with other transparents (far smoke first, then glass deposits, then near cockpit sprites). In 0.8.10, windshield and side/rear precipitation tint/slush materials used transparent queue 2999 instead of 3001. They draw before ordinary transparent gun/hand surfaces (3000), which may not write depth. Stock depth testing and alpha blending are retained. The refraction pass still precedes transparents. Verify overlap in-game with both refraction modes; the CPU model suite cannot validate GPU ordering, and gun geometry extending beyond the glass needs a separate runtime diagnosis.
 
 For a targeted test, enable `VerboseLogging` under `[Diagnostics]`, retain `RefractionEnabled = true` under `[Wipers]`, and restart.
 Five-second snapshots report callback/queue/record/copy/draw counts, last draw frame, copy size, visible wet samples and offsets in scene-copy

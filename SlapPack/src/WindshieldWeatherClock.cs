@@ -2,13 +2,17 @@ using System;
 
 namespace HalfGripSlapPack
 {
-	// Motor samples are cheap. Accumulate their actual traversed range without
-	// touching the field, then perform one field pass/upload at most 20 times/sec.
-	/// <summary>Batches deposition and sampled blade paths into at most twenty field updates per second.</summary>
+	// Motor samples are cheap. Accumulate their actual traversed range without touching the
+	// field, then run one field pass/upload on every Nth rendered frame. A fixed-time interval
+	// lands on an irregular frame pattern (every 7th or 8th frame at 144 FPS), which reads as
+	// judder; a whole number of frames keeps the snow in step with the picture.
+	/// <summary>Batches deposition and sampled blade paths into a field update every whole number of frames (about 40 per second).</summary>
 	internal sealed class WindshieldWeatherClock
 	{
-		internal const double Interval = 1.0 / 20;
-		private double clock, elapsed, washing;
+		/// <summary>Wanted field updates per second; the frame stride is the nearest whole number of frames to it.</summary>
+		internal const double TargetRate = 40;
+		private double elapsed, washing, frameSeconds, smoothedFrame;
+		private int frames, stride;
 		private float low = 1, high;
 		private float start = float.NaN, end;
 		private bool firstRising, lastRising;
@@ -17,7 +21,7 @@ namespace HalfGripSlapPack
 		internal void Record(float seconds, float previous, float current, bool washer)
 		{
 			if (!(seconds > 0) || float.IsInfinity(seconds)) return;
-			clock += seconds; elapsed += seconds;
+			frameSeconds += seconds; elapsed += seconds;
 			if (washer) washing += seconds;
 			if (Math.Abs(current - previous) < 0.000001f) return;
 			low = Math.Min(low, Math.Min(previous, current));
@@ -27,6 +31,9 @@ namespace HalfGripSlapPack
 			else if (rising != lastRising) { reversals++; lastRising = rising; }
 			end = current;
 		}
+
+		/// <summary>Frames between field updates at the current frame rate.</summary>
+		internal int Stride => Math.Max(1, stride);
 
 		internal bool TryStep(out float seconds, out float washerFraction, out float from, out float to)
 		{
@@ -39,12 +46,19 @@ namespace HalfGripSlapPack
 		/// Like the range form, but keeps the blade's direction: it moved from <paramref name="first"/> to
 		/// <paramref name="turn"/> and then back to <paramref name="last"/>. A stroke lasts far longer than
 		/// one step, so a step holds at most one reversal. All three are equal while parked.
+		/// Call once per rendered frame, after that frame's samples.
 		/// </summary>
 		internal bool TryStep(out float seconds, out float washerFraction, out float first, out float turn, out float last)
 		{
 			seconds = washerFraction = first = turn = last = 0;
-			if (clock < Interval) return false;
-			clock = Math.Max(0, clock % Interval);
+			if (!(frameSeconds > 0)) return false; // No time passed: paused, or already called this frame.
+			smoothedFrame = smoothedFrame > 0 ? smoothedFrame + (Math.Min(frameSeconds, 0.25) - smoothedFrame) * 0.05 : Math.Min(frameSeconds, 0.25);
+			frameSeconds = 0;
+			// Change the stride only on a clear change of frame rate, so it does not flicker between two values.
+			double ideal = 1 / (TargetRate * smoothedFrame);
+			if (stride == 0 || Math.Abs(ideal - stride) > 0.75) stride = Math.Max(1, (int)Math.Round(ideal));
+			if (++frames < stride) return false;
+			frames = 0;
 			// No catch-up loop after a hitch. Bound weather work and discard excess
 			// weather time, while the motor still advances through the complete frame.
 			seconds = (float)Math.Min(elapsed, 0.25);
