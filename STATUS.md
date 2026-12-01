@@ -1,3 +1,61 @@
+# Frame-locked glass weather and distance-sorted overlay — 0.8.22
+
+Player report on 0.8.21 (Procedural Mountain, vanilla snowy-night profile): solid snow now blocks the arches and exhaust, and the depth mask works (verbose log: ~4,000–4,500 packed pixels, one depth submission per frame). But car exhaust still drew over the light dusting, and the windshield snow felt as if it ran at an incompatible frame rate.
+
+**Cadence.** `WindshieldWeatherClock` stepped the field whenever 1/20 s had built up. At 144 FPS that falls on every 7th or 8th frame in an irregular pattern, and the cleared area trailed the blade by up to 50 ms. The clock now steps on every Nth rendered frame. N is the whole number of frames nearest to 1/40 s, computed from a smoothed frame time with ±0.75 hysteresis so it never alternates between two values: every frame at 30–60 FPS, 2 at 75, 3 at 120, 4 at 144–165, 6 at 240. A frame with no recorded time (paused, or a second call in the same frame) never steps. The hitch cap (0.25 s, no catch-up), washer fraction and directed wipe path are unchanged. `WindowWeatherInstaller` (side/rear glass) now uses the same clock instead of its own 0.05 s timer.
+
+**Cost.** With up to twice as many updates, each one is cheaper. Wiping and plowing only visit pixels within either blade's reach (precomputed lists) instead of the whole field in every pass: 0.37 → 0.22 ms per update in the CPU bench, with identical results. The depth mask's index upload is skipped when the packed set has not changed. One update (deposit 0.21, wipe 0.22, mask 0.09 ms on the bench, which is faster than Unity's Mono) now costs about the same CPU per second as before, spread evenly over frames.
+
+**Exhaust over the dusting.** The overlay material (`WindowMaterials.Precipitation`, windshield and side/rear) moves from queue 2999 to 3000. URP sorts that queue back to front by distance, so transparent surfaces beyond the glass (exhaust, `IceTile` arches, tree sprites, rain) draw first and are covered by thin snow and water, while nearer cockpit surfaces (hands, gun sprites, stalks, indicators) draw after it. 2999 had drawn it before every transparent surface; 0.8.10's original 3001 drew it after all of them, over the hands. The packed-snow depth mask is unchanged. Distance sorting uses each renderer's bounds centre, so a transparent object with a custom sorting layer/order or a centre nearer than the glass's centre can still draw over the dusting.
+
+Validation: compile check against HalfGripRefs 0.419 passes with zero warnings/errors. All 181 tests pass. The clock test now checks seven frame rates (30–240 FPS, with ±8 % frame-time wobble) for a single constant frame stride and 28–62 updates per second, and that a frame with no time does not step. The plow, melt, mask and other field tests are unchanged and pass with the reachability lists. These checks do not validate GPU ordering or frame pacing in the game.
+
+Runtime checks: on Procedural Mountain in snow, smoke from cars ahead should look covered by thin snow, not drawn over it. Hands, the hanging gun, stalks and dash arrows must still draw over the snow, including when the hand is raised in front of the windshield. Snow and the wiped area should move smoothly with the blade at your frame rate. Compare smoothness with `Wipers.WeatherEffects` off and on. Confirm the log shows Slap Pack 0.8.22.
+
+---
+
+# Snow show-through on transparent scenery — 0.8.21
+
+Reported on 0.8.20 (Procedural Mountain, snow): the ice arches showed through the windshield snow completely, and trees had a jagged, very visible outline.
+
+Cause: the arches are the game's `Arch1`–`Arch3` with the `IceTile` material (URP Lit, base alpha 0.86, so transparent), and the backdrop trees are sprites, which also draw in the transparent queue. Both draw after the snow overlay (queue 2999). 0.8.20 masked only pixels at cover ≥ 0.9, while snow at 0.6–0.9 cover still looked nearly solid. Transparent scenery drew over those pixels at full strength: the arch appeared through the snow, and trees appeared through the unmasked pixels between masked ones, giving the jagged outline.
+
+Fix: `WindshieldWeatherOptics.Cover` now makes every frozen pixel either packed or a dusting. Packed means cover at or above a fixed per-pixel threshold between 0.35 and 0.6 (`Threshold(k)`, from the shared grain hash): the pixel is exactly opaque and in the depth mask. A dusting is drawn at 0.55 × cover, at most about 0.33. The overlay colors and `PackedTriangles` use the same per-pixel threshold, so whatever looks solid is masked and whatever is not masked is faint. Spreading the threshold makes accumulating snow fill in as hard pixel speckles instead of smooth waves following the deposition pattern. Simulation, slush and plowing are unchanged from 0.8.20.
+
+Still possible: a transparent object behind an unwiped water film (rain, not snow) or a light dusting draws at full strength there, because a translucent overlay cannot dim things drawn after it.
+
+Validation: compile check against HalfGripRefs 0.419 passes with zero warnings/errors. All 181 tests pass. The new test simulates snow with intermittent wipers and checks every pixel: each solid pixel is in the mask, no see-through pixel is, and unmasked cover stays ≤ 0.35. The thin-slush assertion is tightened to < 0.25 opacity. The scene dumps confirm `IceTile`'s alpha and the arch hierarchy. These checks do not validate GPU rendering.
+
+Runtime checks: on Procedural Mountain in snow, the arches and trees must not show through solid snow, and no jagged tree outlines should appear inside snow-covered areas. With `VerboseLogging`, the packed-snow depth mask line should report non-zero packed pixels and depth submissions while the glass is snowy; if submissions stay at 0, report it. Confirm the log shows Slap Pack 0.8.21.
+
+---
+
+# Windshield snow and slush rework — 0.8.20
+
+Reported: the snow cover on the windshield let some models show through unnaturally; asked for a general snow improvement with slush.
+
+**Show-through cause.** The windshield overlay draws in transparent queue 2999 without writing depth (0.8.10 chose that queue so transparent gun/hand surfaces still draw over it). Any transparent surface behind the glass that draws later, such as the game's rain particles, other cars' glass, alpha-blended foliage or effects, therefore passed the depth test and painted over the snow at full strength. Snow also topped out at 95 % opacity, so opaque scenery always showed faintly.
+
+**Fix: packed-snow depth mask.** `WindshieldSnowOcclusion` builds a fixed grid of field-pixel corners on the real glass (`WiperWindshield.Surface`, 7.5 mm outside it: behind the overlay at 6 mm and the refraction surface at 4 mm as seen from the cabin). At each 20 Hz field change it indexes two triangles per packed pixel (`WindshieldWeatherState.PackedTriangles`). A RenderGraph raster pass on the existing cockpit camera, after sky and before transparents (the same event as the held-gun mask), draws that mesh with URP Lit's keyword-free `DepthOnly` pass (culling off) into the active camera depth. Transparent surfaces behind packed snow then fail the depth test. Cockpit models, the held gun, the refraction surface and the overlay itself are nearer the camera and are unaffected. No camera, shared material, mesh or camera setting changes. The pass is queued only when some pixel is packed. If URP Lit or its DepthOnly pass is missing, a warning is logged and the overlay works as before. Verbose logging reports packed pixels, graph records and depth submissions every five seconds.
+
+**Optics.** `WindshieldWeatherOptics.Cover(snow, slush)` covers quickly with snow (×1.4) and more slowly with slush (up to 0.9). At or above 0.9 cover it returns exactly 1 ("packed"): the overlay pixel is fully opaque and is masked in depth. Water alone and thin slush stay translucent and are never masked. The refraction floor keeps full snow/slush cover.
+
+**Slush.** New `Slush` layer in `WindshieldWeatherState`:
+- Snow melts into slush at 0.004/s everywhere plus up to 0.03/s from the defroster at the bottom edge (falling off upward). Wet glass or falling rain adds 0.03/s.
+- Slush thaws into runoff water at 0.02/s and sags with a quarter of the water's runoff (snow moves at 0.07).
+- Snow film and flakes that land on a wet patch (water > 0.3) become slush directly. Flake size now varies (radius 1.3–2.8 field pixels).
+- The overlay draws snow white with fixed per-pixel grain, a lit upper rim and shaded lower rim. Slush is grey-blue, darker where waterlogged, with wet glints. Point filtering is unchanged.
+
+**Plowing.** The blades still squeegee water and relief from their swept area, but snow and slush are carried, not deleted. Each blade's reach is split into 48 radial bands. The load swept in a band lands in the unswept strip just ahead of the rubber (2.5 blade half-widths). What a full pixel cannot hold spills into a second strip, and beyond that it falls off, as does anything pushed past the edge of the glass. The next push picks the load up again, so it travels with the blade and stays where the stroke turns: below the parked blades and at the top of the sweep. To know the direction, `WindshieldWeatherClock` now reports each 50 ms blade path as start → turnaround → end (a stroke is far longer than one step). `WindshieldWeather` wipes the two legs in order. If a hitch packs several reversals into one step, it covers the whole range. The old min/max form remains for tests.
+
+Side and rear windows are unchanged (their snow is capped at 40 % opacity and self-clears).
+
+Validation: compile check against HalfGripRefs 0.419 (`tools/check-mod.sh`, HalfGripTools built from source) passes with zero warnings/errors. All 180 tests pass. Three tests are new: plowing leaves ridges and keeps over 20 % of the swept snow on the glass after one full stroke (26 % on the test glass; the rest goes off the pillar/top edge); defroster/rain melting and snow-on-water slush; packed cover is opaque and masked, water and thin slush are not, and the mask's triangles match the packed pixels. The wipe test now expects snow to be plowed, not deleted, and the clock test checks the kept direction. A CPU render of the field (snow with wipers off, medium snow, rain/snow mix on intermittent) showed the ridges and slush as intended. None of this validates Unity/GPU rendering, depth precision or live Open World weather.
+
+Runtime checks: in heavy snow (Open World) with the wipers off, confirm that nothing behind fully covered glass shows through, especially rain particles, other cars and trees. Confirm the gun, hands, stalks and wiper blades still draw normally in front of the snow and that there is no flicker at the edges of packed areas. With wipers on, check that ridges build up below the parked blades and at the top of the stroke, that the swept area stays clear, and that slush forms at the bottom of the glass and in rain/snow mixes. Check the log for the depth-mask warning, and with `VerboseLogging` for non-zero packed pixels and depth submissions. Confirm the log/manager shows Slap Pack 0.8.20.
+
+---
+
 # Geometry report removed — 0.8.19
 
 The development-only cabin geometry report (`WindowDiagnostics`, setting `[Windows] WriteGeometryReport`) is removed. When enabled it wrote the car's hierarchy, meshes and texture previews to `BepInEx/SlapPack/WindowDiagnostics/` on every player-car spawn, so a forgotten setting filled the folder with game-asset dumps and made asset extraction trivial. Release builds always defaulted to `false`; only the 0.2.0/0.2.1 test builds defaulted to `true`, and BepInEx keeps an existing value, so those testers could still have it on. The stale `WriteGeometryReport` line left in an existing `halfgrip.slappack.cfg` is now ignored. Existing report folders are not deleted; remove `BepInEx\SlapPack\WindowDiagnostics` by hand. `MeshSnapshot` stays, because the window, weather and wiper code still use it. Window, weather and wiper behavior is unchanged.

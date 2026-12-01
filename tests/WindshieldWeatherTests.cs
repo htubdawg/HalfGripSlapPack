@@ -79,7 +79,87 @@ internal static class WindshieldWeatherTests
 			Assert(half < before && half > before * 0.5f, "Partial stroke over-cleared or did not clear.");
 			field.Wipe(0.5f, 1);
 			Assert(field.Water.Sum() < half && field.Water.Sum() > 0, "Full stroke must leave unswept edges.");
-			Assert(field.Water.Sum() == field.Snow.Sum() && field.Water.Sum() == field.Relief.Sum(), "Water, slush or relief survived the blade mask.");
+			Assert(field.Water.Sum() == field.Relief.Sum(), "Water or relief survived the blade mask.");
+			// The passenger blade's top ridge may land on glass the driver blade already swept.
+			int[] cleared = Enumerable.Range(0, field.Water.Length).Where(i => field.Inside[i] && field.Water[i] == 0).ToArray();
+			Console.WriteLine("Swept pixels holding the other blade's ridge: " + cleared.Count(i => field.Snow[i] > 0) + " / " + cleared.Length);
+			Assert(cleared.Count(i => field.Snow[i] > 0 || field.Slush[i] > 0) < cleared.Length * 0.05f, "Snow or slush survived under the blade.");
+			Assert(field.Snow.Max() <= 1, "Plowed snow exceeded capacity.");
+		});
+		check("Blades plow snow into ridges where the stroke turns instead of deleting it", () =>
+		{
+			var field = new WindshieldWeatherState(Opening);
+			for (int i = 0; i < field.Water.Length; i++) if (field.Inside[i]) field.Snow[i] = 0.3f;
+			var coverage = new WindshieldWeatherState(Opening);
+			for (int i = 0; i < coverage.Water.Length; i++) coverage.Water[i] = 1;
+			coverage.Wipe(0, 1);
+			Func<int, bool> sweptPixel = i => field.Inside[i] && coverage.Water[i] == 0;
+			float before = field.Snow.Sum();
+			float plowed = Enumerable.Range(0, field.Snow.Length).Where(sweptPixel).Sum(i => field.Snow[i]);
+			Func<float> bottom = () => Enumerable.Range(0, WindshieldWeatherState.Width * 12).Where(i => !sweptPixel(i)).Sum(i => field.Snow[i]);
+			float bottomBefore = bottom();
+			for (float s = 0; s < 1; s += 0.05f) field.Wipe(s, s + 0.05f);
+			float bottomAfterUp = bottom();
+			for (float s = 1; s > 0; s -= 0.05f) field.Wipe(s, Math.Max(0, s - 0.05f));
+			Assert(Enumerable.Range(0, field.Snow.Length).Where(sweptPixel).All(i => field.Snow[i] == 0), "Swept glass kept snow.");
+			Assert(field.Snow.Max() > 0.6f, "No ridge formed at the stroke ends.");
+			Assert(field.Snow.Sum() > before - plowed + plowed * 0.2f, "The blades deleted the snow instead of plowing it.");
+			Assert(bottomAfterUp < bottomBefore * 1.01f && bottom() > bottomBefore * 1.15f, "The down-stroke did not leave snow below the parked blades.");
+			Console.WriteLine("Plowed snow kept in ridges after one full stroke: " + (field.Snow.Sum() - before + plowed) / plowed);
+		});
+		check("Snow that looks solid is always depth-masked; unmasked snow is only a faint dusting", () =>
+		{
+			var field = Simulate(WiperSpeed.Slow, 0.2f, 0.8f, 30, duration: 6);
+			var triangles = new System.Collections.Generic.List<int>();
+			field.PackedTriangles(triangles);
+			var masked = new System.Collections.Generic.HashSet<int>();
+			for (int t = 0; t < triangles.Count; t += 6)
+			{
+				int corner = triangles[t], row = corner / (WindshieldWeatherState.Width + 1);
+				masked.Add(row * WindshieldWeatherState.Width + corner % (WindshieldWeatherState.Width + 1));
+			}
+			float worst = 0; int solid = 0;
+			for (int k = 0; k < field.Snow.Length; k++)
+			{
+				if (!field.Inside[k]) continue;
+				float cover = WindshieldWeatherOptics.Cover(field.Snow[k], field.Slush[k], WindshieldWeatherOptics.Threshold(k));
+				if (cover >= 1) { solid++; Assert(masked.Contains(k), "A solid snow pixel was left out of the depth mask."); }
+				else { Assert(!masked.Contains(k), "A see-through pixel was depth-masked."); worst = Math.Max(worst, cover); }
+			}
+			Assert(solid > 0 && worst <= 0.35f, "Unmasked snow is too opaque: " + worst);
+			for (int k = 0; k < 1000; k++)
+				Assert(WindshieldWeatherOptics.Threshold(k) >= 0.35f && WindshieldWeatherOptics.Threshold(k) <= 0.6f, "Packing threshold out of range.");
+		});
+		check("Defroster and rain melt snow into slush, which thaws into water", () =>
+		{
+			var field = new WindshieldWeatherState(Opening);
+			for (int i = 0; i < field.Snow.Length; i++) if (field.Inside[i]) field.Snow[i] = 1;
+			for (int t = 0; t < 200; t++) field.Deposit(0.05f, 0, 0, 0, 0, 0, false);
+			int w = WindshieldWeatherState.Width;
+			float low = field.Snow[3 * w + w / 2], high = field.Snow[(WindshieldWeatherState.Height - 4) * w + w / 2];
+			Assert(low < high * 0.85f && high > 0.9f, "The defroster did not melt the bottom of the glass first: " + low + " / " + high);
+			Assert(field.Slush.Sum() > 0 && field.Water.Sum() > 0, "Melting snow made no slush or runoff.");
+			var soaked = new WindshieldWeatherState(Opening);
+			for (int i = 0; i < soaked.Water.Length; i++) if (soaked.Inside[i]) soaked.Water[i] = 1;
+			for (int t = 0; t < 20; t++) soaked.Deposit(0.05f, 0, 1, 0, 0, 0, false);
+			Assert(soaked.Slush.Sum() > soaked.Snow.Sum() * 3, "Snow landing on wet glass stayed powder.");
+		});
+		check("Packed snow and thick slush are fully opaque and depth-masked; water and thin slush are not", () =>
+		{
+			Assert(WindshieldWeatherOptics.Opacity(0, 0.8f) == 1 && WindshieldWeatherOptics.Packed(0.8f, 0), "Packed snow let the scene through.");
+			Assert(WindshieldWeatherOptics.Opacity(0, 0, 1, 1) == 1 && WindshieldWeatherOptics.Packed(0, 1), "Thick slush let the scene through.");
+			Assert(!WindshieldWeatherOptics.Packed(0, 0.4f) && WindshieldWeatherOptics.Opacity(0, 0, 1, 0.4f) < 0.25f, "Thin slush became opaque.");
+			Assert(WindshieldWeatherOptics.Opacity(1, 0, 3) < 1 && !WindshieldWeatherOptics.Packed(0, 0), "Water became opaque or masked.");
+			Assert(WindshieldWeatherOptics.Cover(0.2f) < WindshieldWeatherOptics.Cover(0.4f), "Snow cover does not grow with depth.");
+			var field = new WindshieldWeatherState(Opening);
+			var triangles = new System.Collections.Generic.List<int> { 7 };
+			Assert(field.PackedTriangles(triangles) == 0 && triangles.Count == 0, "Clear glass produced a mask.");
+			int packed = 0;
+			for (int i = 0; i < field.Snow.Length; i += 3) if (field.Inside[i]) { field.Snow[i] = 1; packed++; }
+			field.Slush[1] = 0.3f;
+			Assert(field.PackedTriangles(triangles) == packed && triangles.Count == packed * 6, "Mask does not match the packed pixels.");
+			int corners = (WindshieldWeatherState.Width + 1) * (WindshieldWeatherState.Height + 1);
+			Assert(triangles.All(v => v >= 0 && v < corners), "Mask indexed outside the corner grid.");
 		});
 		check("Intensity and vehicle incidence increase deposition", () =>
 		{
@@ -118,7 +198,7 @@ internal static class WindshieldWeatherTests
 		{
 			var field = new WindshieldWeatherState(Opening);
 			field.Deposit(0.2f, 0, 0, 0, 0, 0, true);
-			Assert(field.Water.Sum() > 0 && field.Snow.Sum() == 0, "Washer fluid missing or snowy.");
+			Assert(field.Water.Sum() > 0 && field.Snow.Sum() == 0 && field.Slush.Sum() == 0, "Washer fluid missing or snowy.");
 		});
 		check("Fast reduces average heavy-weather buildup compared with continuous", () =>
 		{
@@ -161,22 +241,32 @@ internal static class WindshieldWeatherTests
 			var field = Simulate(WiperSpeed.Off, 1, 1, 100, duration: 3);
 			for (int i = 0; i < field.Water.Length; i++)
 			{
-				Assert(field.Water[i] >= 0 && field.Water[i] <= 1 && field.Snow[i] >= 0 && field.Snow[i] <= 1 && field.Relief[i] >= 0 && field.Relief[i] <= 2, "Invalid field value.");
-				Assert(field.Inside[i] || field.Water[i] + field.Snow[i] + field.Relief[i] == 0, "Precipitation outside glass.");
+				Assert(field.Water[i] >= 0 && field.Water[i] <= 1 && field.Snow[i] >= 0 && field.Snow[i] <= 1 && field.Slush[i] >= 0 && field.Slush[i] <= 1 && field.Relief[i] >= 0 && field.Relief[i] <= 2, "Invalid field value.");
+				Assert(field.Inside[i] || field.Water[i] + field.Snow[i] + field.Slush[i] + field.Relief[i] == 0, "Precipitation outside glass.");
 			}
 		});
-		check("Weather field updates are bounded independently of rendering frame rate", () =>
+		check("Weather field updates land on a fixed whole number of frames at about 40 per second", () =>
 		{
-			foreach (int fps in new[] { 30, 60, 144, 240 })
+			foreach (int fps in new[] { 30, 60, 75, 120, 144, 165, 240 })
 			{
-				var clock = new WindshieldWeatherClock(); int ticks = 0;
+				var clock = new WindshieldWeatherClock(); int ticks = 0, last = -1;
+				var gaps = new System.Collections.Generic.HashSet<int>();
 				for (int i = 0; i < fps * 10; i++)
 				{
-					clock.Record(1f / fps, 0, 0, false);
-					if (clock.TryStep(out _, out _, out _, out _)) ticks++;
+					// Real frame times wobble a little; the stride must not.
+					clock.Record(1f / fps * (1 + 0.08f * (float)Math.Sin(i * 1.7)), 0, 0, false);
+					if (!clock.TryStep(out _, out _, out _, out _)) continue;
+					ticks++;
+					if (i > fps && last >= 0) gaps.Add(i - last);
+					last = i;
 				}
-				Assert(ticks >= 199 && ticks <= 200, "Weather ran at render rate: " + fps + "fps -> " + ticks + " ticks.");
+				float rate = ticks / 10f;
+				Console.WriteLine("Field updates at " + fps + " FPS: every " + string.Join("/", gaps) + " frame(s), " + rate + " per second");
+				Assert(gaps.Count == 1, "Uneven frame cadence at " + fps + " FPS: " + string.Join(",", gaps));
+				Assert(rate >= 28 && rate <= 62, "Field rate out of range at " + fps + " FPS: " + rate);
 			}
+			var paused = new WindshieldWeatherClock();
+			Assert(!paused.TryStep(out _, out _, out _, out _), "A frame with no time stepped the field.");
 		});
 		check("Batched clearing retains reversals, consumes each path once and preserves washer duration", () =>
 		{
@@ -187,6 +277,11 @@ internal static class WindshieldWeatherTests
 			Assert(clock.TryStep(out float dt, out float wash, out float from, out float to), "Field step was not due.");
 			Assert(Math.Abs(dt - 0.06f) < 0.0001f && Math.Abs(wash - 1f / 3) < 0.0001f, "Washer duration changed.");
 			Assert(from == 0.7f && to == 1, "Stroke reversal was missed.");
+			clock.Record(0.02f, 0.4f, 0.6f, false); clock.Record(0.02f, 0.6f, 0.5f, false); clock.Record(0.02f, 0.5f, 0.45f, false);
+			Assert(clock.TryStep(out _, out _, out float first, out float turn, out float last), "Directed step was not due.");
+			Assert(first == 0.4f && turn == 0.6f && last == 0.45f, "Stroke direction was lost.");
+			clock.Record(0.02f, 0.3f, 0.2f, false); clock.Record(0.02f, 0.2f, 0.5f, false); clock.Record(0.02f, 0.5f, 0.1f, false);
+			Assert(clock.TryStep(out _, out _, out first, out turn, out last) && Math.Min(first, last) <= 0.1f && turn == 0.5f, "Several reversals lost part of the path.");
 			Assert(!clock.TryStep(out _, out _, out _, out _), "Field step ran twice.");
 			clock.Record(0.1f, 0, 0, false);
 			Assert(clock.TryStep(out _, out _, out from, out to) && from == to, "Old wipe path was replayed while parked.");

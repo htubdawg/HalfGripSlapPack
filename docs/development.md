@@ -18,7 +18,7 @@ dotnet run --project tests/MirrorAdjustment.Tests.csproj -c Release
 HalfGripTools compiles `SlapPack/src` at game startup. The repository-root SlapPack.csproj is a development compile check and explicitly includes only SlapPack/src/**/*.cs. Its bin/obj output stays at the repository root; no development project or build output belongs inside the installable SlapPack folder.
 Keep private game DLLs and assets outside the repository and distribution.
 
-The compile check uses HalfGripRefs 0.419 / Unity 6000.3.22f1 and HalfGripTools 1.0.6. All 171 model/control tests pass (0.8.13). They cover mirror
+The compile check uses HalfGripRefs 0.419 / Unity 6000.3.22f1 and HalfGripTools 1.0.6. All 181 model/control tests pass (0.8.22). They cover mirror
 adjustment and camera masks, window travel/clipping, signal state/audio/layout, wiper controls/geometry, field accumulation/wiping/runoff,
 refraction math, visible-area gating, cached field neighbors and optional weather binding. The [API integration harness](public-weather-api.md)
 links the actual upstream WeatherView.cs and checks the public contract, including allocation-free delegate polling.
@@ -27,6 +27,8 @@ These checks do not execute Unity's GPU rendering or prove live optional-mod com
 orientation, depth/occlusion, material availability, pause/focus loss, washer cycles, Smart Mirror takeover/restoration and mod unload.
 
 ## Rendering and performance
+
+Version 0.8.20 adds a slush layer (snow melts into it from the bottom/defroster and when wet; it thaws into runoff) and makes the blades plow snow/slush into ridges where each stroke turns, using the clock's start → turnaround → end path. Packed snow and thick slush (cover ≥ 0.9) are drawn fully opaque and written into the existing cockpit camera depth by `WindshieldSnowOcclusion`: a pixel-corner grid 7.5 mm outside the glass, indexed per packed pixel and drawn with URP Lit's DepthOnly pass after sky and before transparents. Transparent world surfaces behind packed snow then fail depth; cockpit models, the held gun, the refraction surface and the overlay are nearer and unaffected. Depth precision at the packed edges and the interaction with depth-based effects require a game test.
 
 Version 0.8.13 (game 0.419) treats an unknown `PlayerLoadout` as the stock car. The game leaves the loadout unknown in the tutorial (`TutorialGate.Play` calls `PlayerLoadout.Forget`) and in any scene loaded without the race menu setting one; `LoadoutSpawner` then fits nothing and `CarSkinController` uses the stock skin, so no mod chassis can be on the car. 0.8.11–0.8.12 waited for a known loadout and so stayed off there. Helicopter's `HeliItem.Fitted` reads an unknown loadout the same way. The held-gun occlusion scan now reuses its renderer/material lists instead of allocating each wet frame, and a bound but inactive WeatherView is no longer re-bound every two seconds.
 
@@ -39,7 +41,7 @@ a dependent water-mesh draw before transparent rain/cockpit/UI rendering. Resour
 is no second camera, render request, capture timer, previous-frame scene image, renderer-feature mutation or CPU image readback.
 The supplied URP assembly executes RenderGraph; compatibility `Execute` stubs are insufficient.
 
-The 160×80 water/slush simulation runs at up to 20 Hz. Persistent relief is independent of the water cap, advects with water, relaxes
+The 160×80 water/slush simulation runs every whole number of frames nearest 1/40 s (0.8.22; previously a 20 Hz timer). Persistent relief is independent of the water cap, advects with water, relaxes
 gradually and is cleared by the blades. Gradients of water, relief and impacts drive field-resolution mesh offsets. Meaningful offsets
 are quantized in copy texels for point filtering; tiny noise stays zero. Camera projection updates each rendered frame. Work is gated by
 visible wet samples. Refraction retains at least half of the ordinary water tint, plus full snow opacity. Missing/unsupported rendering
@@ -57,7 +59,7 @@ appearance before the optimization; native split-stream rendering and actual fra
 
 ## Refraction diagnostics
 
-In 0.8.10, windshield and side/rear precipitation tint/slush materials use transparent queue 2999 instead of 3001. They draw before ordinary transparent gun/hand surfaces (3000), which may not write depth. Stock depth testing and alpha blending are retained. The refraction pass still precedes transparents. Verify overlap in-game with both refraction modes; the CPU model suite cannot validate GPU ordering, and gun geometry extending beyond the glass needs a separate runtime diagnosis.
+In 0.8.22 the precipitation materials use queue 3000 and are distance-sorted with other transparents (far smoke first, then glass deposits, then near cockpit sprites). In 0.8.10, windshield and side/rear precipitation tint/slush materials used transparent queue 2999 instead of 3001. They draw before ordinary transparent gun/hand surfaces (3000), which may not write depth. Stock depth testing and alpha blending are retained. The refraction pass still precedes transparents. Verify overlap in-game with both refraction modes; the CPU model suite cannot validate GPU ordering, and gun geometry extending beyond the glass needs a separate runtime diagnosis.
 
 For a targeted test, enable `VerboseLogging` under `[Diagnostics]`, retain `RefractionEnabled = true` under `[Wipers]`, and restart.
 Five-second snapshots report callback/queue/record/copy/draw counts, last draw frame, copy size, visible wet samples and offsets in scene-copy
