@@ -1,6 +1,6 @@
 # Slap Pack for Half Grip
 
-**Version 0.8.19** · for Half Grip Demo 0.419 · needs [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools) **1.0.6 or newer**
+**Version 0.8.20** · for Half Grip Demo 0.419 · needs [HalfGripTools](https://github.com/4l3x4nd3r0/HalfGripTools) **1.0.6 or newer**
 
 More things to grab in your car: adjust the rear-view mirror, wind the windows down, use the turn signals, and clear rain and slush
 with working windshield wipers. Rain builds up on the windshield and distorts the view until you wipe it away. Side and rear windows get lighter, self-clearing weather.
@@ -31,10 +31,12 @@ click, and cancel after you complete the indicated turn. The wipers finish their
 
 ### Rain and snow
 
-Version **0.8.19** removes the development-only cabin geometry report (`Windows.WriteGeometryReport`). Version **0.8.18** makes each wiper an arm plus an angled blade joined near its middle, like a real wiper, instead of one straight stick from the pivot. Version **0.8.17** restores the right-click drag on the wiper stalk for mouse users (0.8.16 had limited it to controllers). Version **0.8.16** sets the wiper speed with the **mouse wheel** while the hand hovers the right-hand stalk (the right-click drag still works, including on a controller), and lays the blades out in a **tandem pattern** whose sweeps overlap in the middle of the glass. Version **0.8.15** makes the turn-signal stalk and dash indicators respond to cockpit light like the washer stalk (they faced away from it and stayed black under a dark map's cabin lamp), and the flashing arrow now glows by itself. Version **0.8.14** added the mod manager icon. Version **0.8.13** is for game 0.419. Slap Pack now also works in the **tutorial**, where 0.8.11–0.8.12 stayed off. Version **0.8.12** added depth occlusion for the **held 3D gun**, whose model can extend past the windshield. Its mesh silhouette blocks glass tint/slush and refraction without moving the gun or its firing point. This also applies with refraction disabled. The stock-chassis restriction remains. Confirm the mod manager or startup log shows **Slap Pack 0.8.19** when testing.
+Version **0.8.20** reworks windshield snow: packed snow and thick slush now fully hide what is behind the glass (transparent objects such as rain and effects no longer show through), snow melts into grey slush from the bottom of the glass and where it gets wet, and the blades plow snow into ridges at the ends of their stroke instead of deleting it. Version **0.8.19** removes the development-only cabin geometry report (`Windows.WriteGeometryReport`). Version **0.8.18** makes each wiper an arm plus an angled blade joined near its middle, like a real wiper, instead of one straight stick from the pivot. Version **0.8.17** restores the right-click drag on the wiper stalk for mouse users (0.8.16 had limited it to controllers). Version **0.8.16** sets the wiper speed with the **mouse wheel** while the hand hovers the right-hand stalk (the right-click drag still works, including on a controller), and lays the blades out in a **tandem pattern** whose sweeps overlap in the middle of the glass. Version **0.8.15** makes the turn-signal stalk and dash indicators respond to cockpit light like the washer stalk (they faced away from it and stayed black under a dark map's cabin lamp), and the flashing arrow now glows by itself. Version **0.8.14** added the mod manager icon. Version **0.8.13** is for game 0.419. Slap Pack now also works in the **tutorial**, where 0.8.11–0.8.12 stayed off. Version **0.8.12** added depth occlusion for the **held 3D gun**, whose model can extend past the windshield. Its mesh silhouette blocks glass tint/slush and refraction without moving the gun or its firing point. This also applies with refraction disabled. The stock-chassis restriction remains. Confirm the mod manager or startup log shows **Slap Pack 0.8.20** when testing.
 
-On the windshield, rain leaves droplets and running water; snow builds a wipeable slush layer. Impacts, airflow and car speed affect the buildup and runoff.
-The blades clear their swept area, leaving water around the edges. Water bends the view through the glass using the current frame,
+On the windshield, rain leaves droplets and running water. Snow builds up into a solid, opaque layer; the defroster softens it into grey,
+see-through slush from the bottom up, rain soaks it, and flakes landing on wet glass turn straight to slush. Impacts, airflow and car speed
+affect the buildup and runoff. The blades squeegee water off their swept area and plow snow and slush ahead of them, leaving ridges below
+the parked blades and at the top of each stroke. Water bends the view through the glass using the current frame,
 with point filtering to match the game's pixels.
 
 All side windows (including quarter panes) and the rear glass get sparse rain beads and light snow patches. A thin, irregular wet layer connects the brighter beads and runoff without requiring a wiper. Side droplets run downward
@@ -115,7 +117,7 @@ then restart. Each setting has a comment in the file. Existing saved settings ar
 | `TurnSignals.CancelMinimumTurn` | `15` | Degrees the car must actually turn before the signal cancels, so moving the wheel while parked does not cancel it |
 | `TurnSignals.StalkExtraLength` / `StalkUpAngle` | `1.8` / `30` | Signal stalk length past the wheel rim, and its upward angle in degrees |
 | `Wipers.Enabled` | `true` | Enables wipers and their controls. `false` also removes windshield rain/snow |
-| `Wipers.WeatherEffects` | `true` | Enables windshield rain/slush buildup and wiping |
+| `Wipers.WeatherEffects` | `true` | Enables windshield rain/slush/snow buildup and wiping |
 | `Wipers.StalkLength` / `StalkUpAngle` | `3.5` / `24` | Wiper stalk length (shortened automatically to clear the shifter) and upward angle in degrees (0–30) |
 | `Wipers.IntermittentPause` | `2.5` | Seconds parked between wipes in mode I |
 | `Wipers.RainObscuration` | `1` | Strength of windshield water obscuration |
