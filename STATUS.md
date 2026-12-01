@@ -1,3 +1,19 @@
+# Snow show-through on transparent scenery — 0.8.21
+
+Reported on 0.8.20 (Procedural Mountain, snow): the ice arches showed through the windshield snow completely, and trees had a jagged, very visible outline.
+
+Cause: the arches are the game's `Arch1`–`Arch3` with the `IceTile` material (URP Lit, base alpha 0.86, so transparent), and the backdrop trees are sprites, which also draw in the transparent queue. Both draw after the snow overlay (queue 2999). 0.8.20 masked only pixels at cover ≥ 0.9, while snow at 0.6–0.9 cover still looked nearly solid. Transparent scenery drew over those pixels at full strength: the arch appeared through the snow, and trees appeared through the unmasked pixels between masked ones, giving the jagged outline.
+
+Fix: `WindshieldWeatherOptics.Cover` now makes every frozen pixel either packed or a dusting. Packed means cover at or above a fixed per-pixel threshold between 0.35 and 0.6 (`Threshold(k)`, from the shared grain hash): the pixel is exactly opaque and in the depth mask. A dusting is drawn at 0.55 × cover, at most about 0.33. The overlay colors and `PackedTriangles` use the same per-pixel threshold, so whatever looks solid is masked and whatever is not masked is faint. Spreading the threshold makes accumulating snow fill in as hard pixel speckles instead of smooth waves following the deposition pattern. Simulation, slush and plowing are unchanged from 0.8.20.
+
+Still possible: a transparent object behind an unwiped water film (rain, not snow) or a light dusting draws at full strength there, because a translucent overlay cannot dim things drawn after it.
+
+Validation: compile check against HalfGripRefs 0.419 passes with zero warnings/errors. All 181 tests pass. The new test simulates snow with intermittent wipers and checks every pixel: each solid pixel is in the mask, no see-through pixel is, and unmasked cover stays ≤ 0.35. The thin-slush assertion is tightened to < 0.25 opacity. The scene dumps confirm `IceTile`'s alpha and the arch hierarchy. These checks do not validate GPU rendering.
+
+Runtime checks: on Procedural Mountain in snow, the arches and trees must not show through solid snow, and no jagged tree outlines should appear inside snow-covered areas. With `VerboseLogging`, the packed-snow depth mask line should report non-zero packed pixels and depth submissions while the glass is snowy; if submissions stay at 0, report it. Confirm the log shows Slap Pack 0.8.21.
+
+---
+
 # Windshield snow and slush rework — 0.8.20
 
 Reported: the snow cover on the windshield let some models show through unnaturally; asked for a general snow improvement with slush.

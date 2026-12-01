@@ -18,8 +18,9 @@ namespace HalfGripSlapPack
 		private readonly MeshRenderer renderer;
 		private readonly WindshieldWeatherClock clock = new WindshieldWeatherClock();
 		private readonly float obscuration;
-		/// <summary>Fixed per-pixel grain, so snow and slush read as crystals rather than a flat fill.</summary>
+		/// <summary>Fixed per-pixel grain and packing threshold, matching the depth mask.</summary>
 		private readonly float[] grain = new float[WindshieldWeatherState.Width * WindshieldWeatherState.Height];
+		private readonly float[] threshold = new float[WindshieldWeatherState.Width * WindshieldWeatherState.Height];
 		private WindshieldRefraction refraction;
 
 		internal WindshieldWeather(CarControllerNew car, WiperWindshield glass, List<Object> owned, Action<string> warning, float obscuration, WindshieldRefractionSettings refractionSettings)
@@ -40,11 +41,7 @@ namespace HalfGripSlapPack
 			go.AddComponent<MeshFilter>().sharedMesh = mesh;
 			renderer = go.AddComponent<MeshRenderer>(); renderer.sharedMaterial = material;
 			renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
-			for (int k = 0; k < grain.Length; k++)
-			{
-				uint h = unchecked((uint)k * 2654435761u); h ^= h >> 15; h = unchecked(h * 2246822519u); h ^= h >> 13;
-				grain[k] = (h & 0xFFFF) / 65535f;
-			}
+			for (int k = 0; k < grain.Length; k++) { grain[k] = WindshieldWeatherOptics.Grain(k); threshold[k] = WindshieldWeatherOptics.Threshold(k); }
 			var masked = new GameObject("SlapPack.WindshieldSnowDepth"); owned.Add(masked);
 			masked.transform.SetParent(car.transform, false);
 			try { masked.AddComponent<WindshieldSnowOcclusion>().Initialize(car, glass, field, owned); }
@@ -97,8 +94,8 @@ namespace HalfGripSlapPack
 			{
 				if (!field.Inside[k]) continue;
 				float water = field.Water[k], snow = field.Snow[k], slush = field.Slush[k];
-				float alpha = refracting ? WindshieldWeatherOptics.RefractionFloor(water, snow, obscuration, slush)
-					: WindshieldWeatherOptics.Opacity(water, snow, obscuration, slush);
+				float alpha = refracting ? WindshieldWeatherOptics.RefractionFloor(water, snow, obscuration, slush, threshold[k])
+					: WindshieldWeatherOptics.Opacity(water, snow, obscuration, slush, threshold[k]);
 				if (alpha <= 0) { pixels[k] = default; continue; }
 				// A bright leading rim, dark trailing rim and translucent center give
 				// each deposit relief without shipping shaders or game textures.

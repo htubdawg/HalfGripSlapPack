@@ -63,31 +63,45 @@ namespace HalfGripSlapPack
 
 	internal static class WindshieldWeatherOptics
 	{
-		/// <summary>Cover at or above which snow/slush is packed: drawn fully opaque and written into the camera depth.</summary>
-		internal const float PackedCover = 0.9f;
+		/// <summary>Cover threshold used where no pixel is given; per-pixel thresholds spread from 0.35 to 0.6.</summary>
+		internal const float PackedCover = 0.45f;
+		/// <summary>Strength of a dusting below the threshold: at most about a quarter opacity.</summary>
+		internal const float DustAlpha = 0.55f;
+
+		/// <summary>Fixed grain in [0, 1] for field pixel <paramref name="k"/>, shared by the colors and the depth mask.</summary>
+		internal static float Grain(int k)
+		{
+			uint h = unchecked((uint)k * 2654435761u); h ^= h >> 15; h = unchecked(h * 2246822519u); h ^= h >> 13;
+			return (h & 0xFFFF) / 65535f;
+		}
+
+		/// <summary>Per-pixel packing threshold, so snow fills in as hard speckles rather than in smooth waves.</summary>
+		internal static float Threshold(int k) => 0.35f + 0.25f * Grain(k);
 
 		/// <summary>
-		/// Visual cover of the frozen layers. Snow covers quickly and packs solid; slush stays
-		/// translucent until it is a thick clump. Packed cover is exactly 1, so nothing behind it shows.
+		/// Visual cover of the frozen layers. Every pixel is either packed (exactly 1, fully opaque and written
+		/// into depth) or a light dusting. Anything drawn later behind the glass, such as transparent ice, tree
+		/// sprites or rain, passes the depth test only where the cover is light, so it can never show through
+		/// snow that looks solid.
 		/// </summary>
-		internal static float Cover(float snow, float slush = 0)
+		internal static float Cover(float snow, float slush = 0, float threshold = PackedCover)
 		{
 			float cover = 1 - (1 - WindshieldWeatherState.Unit(snow * 1.4f)) * (1 - WindshieldWeatherState.Unit(slush) * 0.9f);
-			return cover >= PackedCover ? 1 : cover;
+			return cover >= threshold ? 1 : cover * DustAlpha;
 		}
 
 		/// <summary>True where the frozen layers fully hide the scene behind the glass.</summary>
-		internal static bool Packed(float snow, float slush) => Cover(snow, slush) >= 1;
+		internal static bool Packed(float snow, float slush, float threshold = PackedCover) => Cover(snow, slush, threshold) >= 1;
 
 		/// <summary>Keeps at least half of water obscuration while retaining full snow/slush cover.</summary>
-		internal static float RefractionFloor(float water, float snow, float strength = 1, float slush = 0) =>
-			1 - (1 - Opacity(water, 0, strength) * 0.5f) * (1 - Cover(snow, slush));
+		internal static float RefractionFloor(float water, float snow, float strength = 1, float slush = 0, float threshold = PackedCover) =>
+			1 - (1 - Opacity(water, 0, strength) * 0.5f) * (1 - Cover(snow, slush, threshold));
 
-		internal static float Opacity(float water, float snow, float strength = 1, float slush = 0)
+		internal static float Opacity(float water, float snow, float strength = 1, float slush = 0, float threshold = PackedCover)
 		{
 			float film = WindshieldWeatherState.Unit(water) * 5 * strength;
 			float waterOpacity = film / (1 + film);
-			return 1 - (1 - waterOpacity) * (1 - Cover(snow, slush));
+			return 1 - (1 - waterOpacity) * (1 - Cover(snow, slush, threshold));
 		}
 	}
 }

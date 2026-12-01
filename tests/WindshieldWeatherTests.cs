@@ -107,6 +107,29 @@ internal static class WindshieldWeatherTests
 			Assert(bottomAfterUp < bottomBefore * 1.01f && bottom() > bottomBefore * 1.15f, "The down-stroke did not leave snow below the parked blades.");
 			Console.WriteLine("Plowed snow kept in ridges after one full stroke: " + (field.Snow.Sum() - before + plowed) / plowed);
 		});
+		check("Snow that looks solid is always depth-masked; unmasked snow is only a faint dusting", () =>
+		{
+			var field = Simulate(WiperSpeed.Slow, 0.2f, 0.8f, 30, duration: 6);
+			var triangles = new System.Collections.Generic.List<int>();
+			field.PackedTriangles(triangles);
+			var masked = new System.Collections.Generic.HashSet<int>();
+			for (int t = 0; t < triangles.Count; t += 6)
+			{
+				int corner = triangles[t], row = corner / (WindshieldWeatherState.Width + 1);
+				masked.Add(row * WindshieldWeatherState.Width + corner % (WindshieldWeatherState.Width + 1));
+			}
+			float worst = 0; int solid = 0;
+			for (int k = 0; k < field.Snow.Length; k++)
+			{
+				if (!field.Inside[k]) continue;
+				float cover = WindshieldWeatherOptics.Cover(field.Snow[k], field.Slush[k], WindshieldWeatherOptics.Threshold(k));
+				if (cover >= 1) { solid++; Assert(masked.Contains(k), "A solid snow pixel was left out of the depth mask."); }
+				else { Assert(!masked.Contains(k), "A see-through pixel was depth-masked."); worst = Math.Max(worst, cover); }
+			}
+			Assert(solid > 0 && worst <= 0.35f, "Unmasked snow is too opaque: " + worst);
+			for (int k = 0; k < 1000; k++)
+				Assert(WindshieldWeatherOptics.Threshold(k) >= 0.35f && WindshieldWeatherOptics.Threshold(k) <= 0.6f, "Packing threshold out of range.");
+		});
 		check("Defroster and rain melt snow into slush, which thaws into water", () =>
 		{
 			var field = new WindshieldWeatherState(Opening);
@@ -125,7 +148,7 @@ internal static class WindshieldWeatherTests
 		{
 			Assert(WindshieldWeatherOptics.Opacity(0, 0.8f) == 1 && WindshieldWeatherOptics.Packed(0.8f, 0), "Packed snow let the scene through.");
 			Assert(WindshieldWeatherOptics.Opacity(0, 0, 1, 1) == 1 && WindshieldWeatherOptics.Packed(0, 1), "Thick slush let the scene through.");
-			Assert(!WindshieldWeatherOptics.Packed(0, 0.4f) && WindshieldWeatherOptics.Opacity(0, 0, 1, 0.4f) < 0.5f, "Thin slush became opaque.");
+			Assert(!WindshieldWeatherOptics.Packed(0, 0.4f) && WindshieldWeatherOptics.Opacity(0, 0, 1, 0.4f) < 0.25f, "Thin slush became opaque.");
 			Assert(WindshieldWeatherOptics.Opacity(1, 0, 3) < 1 && !WindshieldWeatherOptics.Packed(0, 0), "Water became opaque or masked.");
 			Assert(WindshieldWeatherOptics.Cover(0.2f) < WindshieldWeatherOptics.Cover(0.4f), "Snow cover does not grow with depth.");
 			var field = new WindshieldWeatherState(Opening);

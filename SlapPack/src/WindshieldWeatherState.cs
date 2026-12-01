@@ -267,7 +267,7 @@ namespace HalfGripSlapPack
 				for (int x = 0; x < Width; x++)
 				{
 					int k = y * Width + x;
-					if (!Inside[k] || !WindshieldWeatherOptics.Packed(Snow[k], Slush[k])) continue;
+					if (!Inside[k] || !WindshieldWeatherOptics.Packed(Snow[k], Slush[k], WindshieldWeatherOptics.Threshold(k))) continue;
 					int a = y * (Width + 1) + x, b = a + 1, c = a + Width + 1, d = c + 1;
 					triangles.Add(a); triangles.Add(c); triangles.Add(b);
 					triangles.Add(b); triangles.Add(c); triangles.Add(d);
